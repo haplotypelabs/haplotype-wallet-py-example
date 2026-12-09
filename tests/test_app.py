@@ -23,6 +23,7 @@ SAMPLE: SampleRecord = {
     "file_size": 1234,
     "processed_at": "2026-10-01T12:00:00+00:00",
     "provenance": None,
+    "readiness": "processed",
 }
 
 

@@ -25,9 +25,10 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "contract" / "connect-contract.json"
 OUTPUT = ROOT / "src" / "wallet_example" / "contract.py"
 
-SUPPORTED_CONTRACT_VERSION = 1
-"""The contract shape this generator understands. The wallet bumps `contract_version`
-only when the shape changes, and then this script needs updating by hand."""
+SUPPORTED_CONTRACT_VERSIONS = (1, 2)
+"""The contract shapes this generator understands. The wallet bumps `contract_version`
+only when the shape changes, and then this script needs updating by hand. Version 2
+added `public_clients`, which this server-side app does not use."""
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,7 @@ TOOLS = {
 """The MCP tools this app calls."""
 
 SCALARS = {"string": "str", "integer": "int", "number": "float", "boolean": "bool", "null": "None"}
-STRUCTURAL = {"type", "anyOf", "properties", "required", "items"}
+STRUCTURAL = {"type", "anyOf", "properties", "required", "items", "enum"}
 ANNOTATIONS = {"description", "title", "default", "examples", "additionalProperties"}
 
 
@@ -103,6 +104,11 @@ class TypeEmitter:
         )
         if unknown:
             raise self.fail(path, f"unsupported keywords {unknown}; extend the generator")
+        if "enum" in schema:
+            values = schema["enum"]
+            if not values or not all(isinstance(v, str) for v in values):
+                raise self.fail(path, "only a non-empty enum of strings is supported")
+            return f"Literal[{', '.join(literal(v) for v in values)}]"
         if "anyOf" in schema:
             options = [self.type_expr(option, path, fallback) for option in schema["anyOf"]]
             return " | ".join(dict.fromkeys(options))
@@ -168,10 +174,11 @@ def get(obj: object, key: str, kind: type, where: str) -> Any:
 def generate(raw: bytes) -> str:
     contract = json.loads(raw)
     version = get(contract, "contract_version", int, "contract")
-    if version != SUPPORTED_CONTRACT_VERSION:
+    if version not in SUPPORTED_CONTRACT_VERSIONS:
+        supported = ", ".join(map(str, SUPPORTED_CONTRACT_VERSIONS))
         raise ContractError(
             f"connect-contract.json has contract_version {version}, but this generator "
-            f"understands version {SUPPORTED_CONTRACT_VERSION}. The contract's shape changed: "
+            f"understands versions {supported}. The contract's shape changed: "
             "update scripts/generate_contract.py for the new shape, then regenerate."
         )
     oauth = get(contract, "oauth", dict, "contract")
@@ -297,6 +304,8 @@ def generate(raw: bytes) -> str:
     source = "\n".join(out) + "\n"
     if "NotRequired[" in source:
         imports.append("NotRequired")
+    if "Literal[" in source:
+        imports.append("Literal")
     if uses_any:
         imports.append("Any")
     return format_source(source.replace("{imports}", ", ".join(sorted(imports)), 1))
