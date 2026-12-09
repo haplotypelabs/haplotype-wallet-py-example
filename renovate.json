@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>haplotypelabs/haplohub:renovate-org"],
+  "packageRules": [
+    {
+      "description": "The uv_build range in pyproject.toml follows the uv minor the Docker image copies uv from; move them together.",
+      "matchDepNames": ["uv_build", "ghcr.io/astral-sh/uv"],
+      "groupName": "uv",
+      "groupSlug": "uv"
+    }
+  ]
+}
